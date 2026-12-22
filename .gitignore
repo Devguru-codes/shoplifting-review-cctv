@@ -8,3 +8,5 @@ models/.ultralytics/
 events/
 .pytest_cache/
 .claude/
+cameras.json
+.env

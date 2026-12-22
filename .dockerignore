@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!theft
+!models
+models/.ultralytics
+**/__pycache__

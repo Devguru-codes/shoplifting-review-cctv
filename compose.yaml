@@ -1,0 +1,16 @@
+# Runs all cameras in cameras.json and restarts by itself after a crash or reboot. Passwords come from a .env file.
+services:
+  review:
+    build: .
+    restart: unless-stopped
+    environment:
+      THEFT_PASSWORD: ${THEFT_PASSWORD:?set it in .env}
+      CAMERA_PASSWORD: ${CAMERA_PASSWORD:-}
+      TZ: ${TZ:-UTC}
+    ports: ["127.0.0.1:8000:8000"]    # this computer only; put an HTTPS proxy in front before opening it to a network
+    volumes:
+      - ./cameras.json:/app/cameras.json:ro
+      - events:/app/events
+    logging: {options: {max-size: 10m, max-file: "3"}}
+volumes:
+  events:

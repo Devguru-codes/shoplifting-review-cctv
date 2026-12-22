@@ -78,7 +78,7 @@ $env:THEFT_PASSWORD = "choose-your-own"
 python -m theft.app --source video.mp4 --camera "Aisle 2"
 ```
 
-Open http://127.0.0.1:8000 with any user name and that password. For a camera use `--source rtsp://...`; on a Raspberry Pi add `--model x3d_xs`. One program watches one camera.
+Open http://127.0.0.1:8000 with any user name and that password. For one camera use `--source rtsp://...`; on a Raspberry Pi add `--model x3d_xs`.
 
 - The page is only reachable from the same machine, and the app sends nothing anywhere.
 - Events and clips are in `events/` and are deleted after 30 days while the app is running. They are not encrypted.
@@ -86,6 +86,36 @@ Open http://127.0.0.1:8000 with any user name and that password. For a camera us
 - Get local legal advice before pointing it at real customers.
 
 Tests: `python -m pytest tests`
+
+### Several CCTV cameras
+
+**Tested only with simulated cameras on one computer, never with real ones.** Given the results above, use this to try the system out, not to protect a shop.
+
+1. Copy `cameras.example.json` to `cameras.json` and fill in each camera's RTSP address, which is in the manual of the camera or recorder. Pick its low-resolution "substream" and a view-only login.
+2. Put the camera password in the environment as `CAMERA_PASSWORD`, not in the file.
+3. Run `python -m theft.app --cameras cameras.json`.
+
+The page lists every camera as connected, not connected, or too slow. Lost cameras are retried until they return. A noisy camera can have its own `"threshold"` between 0 and 1: higher means fewer alerts and more missed thefts. The newest 5,000 clips are kept, for up to 30 days.
+
+On a 20-thread laptop CPU, every simulated camera kept up (at least 4 of the intended 5 frames a second) in short runs of under a minute with:
+
+| Classifier | Camera picture | Most cameras tried |
+|---|---|---|
+| X3D-S | 640x480 | 4 |
+| X3D-S | 1440x1080 | 4 |
+| X3D-XS | 640x480 | 6 |
+
+I did not look for the upper limit. All of them showed the same video with about three people in view, so busy scenes will manage fewer. The page warns you when a camera is too slow.
+
+**To keep it running after a crash or reboot,** use Docker. Put `THEFT_PASSWORD=...` and `CAMERA_PASSWORD=...` in a file named `.env`, then run `docker compose up -d --build`. **I have not been able to build or run this container yet;** only its settings file was checked. The page stays reachable from that computer only. To open it to other computers, put an HTTPS proxy in front, because the login is otherwise sent unprotected.
+
+**No camera?** With ffmpeg installed, this turns any video into a simulated one:
+
+```powershell
+python tools/simulate_camera.py video.mp4
+```
+
+Then use `rtsp://127.0.0.1:8554/a` as a camera address.
 
 ## Repeat the training
 

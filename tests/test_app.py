@@ -1,11 +1,13 @@
 """Alert rule, event log and review page. Needs no model files."""
+import json
 import time
 
-import numpy as np
 import cv2
+import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 
-from theft.app import make_app
+from theft.app import describe, load_cameras, make_app
 from theft.pipeline import AlertRule, Events, file_frames, watch
 
 
@@ -30,10 +32,10 @@ def test_event_is_saved_reviewed_and_purged(tmp_path):
     with ev.db() as d: i, clip = d.execute("select id, clip from events").fetchone()
     cap = cv2.VideoCapture(str(tmp_path / clip)); assert cap.read()[0]; cap.release()
 
-    c = TestClient(make_app(ev, "test-password", {}), base_url="http://127.0.0.1:8000")
+    c = TestClient(make_app(ev, "test-password", {"<i>Door": {}}), base_url="http://127.0.0.1:8000")
     assert c.get("/").status_code == 401 and c.get(f"/clip/{i}").status_code == 401 and c.get("/", auth=("a", "no")).status_code == 401
     c.auth = ("a", "test-password")
-    assert "&lt;b&gt;Door" in c.get("/").text and c.get(f"/clip/{i}").content[:4] == b"\x1aE\xdf\xa3"
+    assert "&lt;b&gt;Door" in c.get("/").text and "&lt;i&gt;Door: NO VIDEO YET" in c.get("/").text and c.get(f"/clip/{i}").content[:4] == b"\x1aE\xdf\xa3"
     post = lambda origin, v: c.post(f"/review/{i}", data={"verdict": v}, headers={"origin": origin}, follow_redirects=False).status_code
     assert post("http://evil.example", "false") == 403 and post("http://127.0.0.1:8000", "nonsense") == 422
     assert post("http://127.0.0.1:8000", "false") == 303 and "False alarm." in c.get("/").text
@@ -49,3 +51,27 @@ def test_file_is_sampled_at_five_frames_per_second(tmp_path):
     w.release()
     t = [x for x, _ in file_frames(p)]
     assert len(t) == 15 and np.allclose(np.diff(t), .2)
+
+
+def test_a_noisy_camera_cannot_fill_the_disk(tmp_path):
+    ev = Events(tmp_path)
+    j = cv2.imencode(".jpg", np.zeros((48, 64, 3), np.uint8))[1]
+    for _ in range(5): ev.add("Door", .9, [j], (1, 1, 9, 9))
+    assert len(list(tmp_path.glob("*.webm"))) == 5 and ev.purge(most=2) == 3 and len(list(tmp_path.glob("*.webm"))) == 2
+    with ev.db() as d: assert [r[0] for r in d.execute("select id from events order by id")] == [4, 5]
+
+
+def test_camera_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("CAMPW", "s3cret")
+    p = tmp_path / "c.json"
+    put = lambda cams: p.write_text(json.dumps(cams))
+    put([{"name": "A", "source": "rtsp://u:$CAMPW@h/1"}, {"name": "B", "source": "rtsp://h/2", "threshold": .8}])
+    assert [(c["source"], c["threshold"]) for c in load_cameras(p)] == [("rtsp://u:s3cret@h/1", None), ("rtsp://h/2", .8)]
+    for bad in ([], [{"name": "A"}], [{"name": "A", "source": "x"}] * 2, [{"name": "A", "source": "x", "threshold": 8}]):
+        put(bad)
+        with pytest.raises(SystemExit): load_cameras(p)
+
+
+def test_status_says_when_a_camera_is_not_really_watched():
+    assert "NOT CONNECTED" in describe({"connected": False}) and "NOT CONNECTED" in describe({"connected": False, "ms": 9, "rate": 5})
+    assert "TOO SLOW" in describe({"connected": True, "ms": 9, "rate": 3}) and describe({"connected": True, "ms": 9, "rate": 4.9}) == "connected"

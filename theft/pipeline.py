@@ -1,5 +1,5 @@
 """Video in, review events out: detect -> track -> classify each person's window -> alert rule -> saved clip."""
-import json, os, sqlite3, threading, time
+import json, os, sqlite3, threading, time, uuid
 from collections import deque
 from pathlib import Path
 
@@ -12,6 +12,7 @@ MIN_SEEN, MIN_HEIGHT = 10, 40    # same limits as kaggle/preprocess.py
 CLIP_SECONDS = 10
 COOLDOWN = 30                    # seconds before the same person can raise another event
 KEEP_DAYS = 30
+KEEP_EVENTS = 5000               # oldest go first, so a noisy camera cannot fill the disk
 
 
 def shrink(f):
@@ -68,14 +69,15 @@ class AlertRule:
 
 
 class Watcher:
-    def __init__(self, models, name, threads=4):
+    def __init__(self, models, name, threshold=None, threads=4):
         models = Path(models)
         (models / ".ultralytics").mkdir(exist_ok=True)
         # Keep the detector library offline: no usage reports, no surprise installs, no edits to the user's global settings.
         os.environ.update(YOLO_OFFLINE="true", YOLO_AUTOINSTALL="false", YOLO_CONFIG_DIR=str(models.resolve() / ".ultralytics"))
         import openvino as ov
         from ultralytics import YOLO
-        self.name, self.threshold = name, json.loads((models / f"{name}.json").read_text())["threshold"]
+        self.name = name
+        self.threshold = threshold if threshold is not None else json.loads((models / f"{name}.json").read_text())["threshold"]
         self.net = ov.Core().compile_model(models / f"{name}.onnx", "CPU", {"INFERENCE_NUM_THREADS": threads})
         self.yolo = YOLO(models / "yolo26n_openvino_model", task="detect")
         self.reset()
@@ -113,7 +115,7 @@ class Events:
     def db(self): return sqlite3.connect(self.dir / "events.db", timeout=10)
 
     def add(self, camera, score, jpegs, box):
-        now = time.time(); name = f"{int(now * 1000)}.webm"
+        now = time.time(); name = f"{int(now * 1000)}-{uuid.uuid4().hex[:8]}.webm"
         frames = [cv2.imdecode(j, 1) for j in jpegs]
         h, w = frames[0].shape[:2]
         out = cv2.VideoWriter(str(self.dir / name), cv2.VideoWriter_fourcc(*"VP80"), FPS, (w, h))
@@ -125,10 +127,11 @@ class Events:
         with self.db() as d:
             return d.execute("insert into events(time,camera,score,clip) values(?,?,?,?)", (now, camera, score, name)).lastrowid
 
-    def purge(self, days=KEEP_DAYS):
-        """Delete old clips and their log rows."""
+    def purge(self, days=KEEP_DAYS, most=KEEP_EVENTS):
+        """Delete clips and log rows that are too old, or beyond the newest `most`."""
         with self.db() as d:
-            old = d.execute("select id, clip from events where time < ?", (time.time() - days * 86400,)).fetchall()
+            old = d.execute("select id, clip from events where time < ? or id not in (select id from events order by id desc limit ?)",
+                            (time.time() - days * 86400, most)).fetchall()
             for i, clip in old:
                 (self.dir / clip).unlink(missing_ok=True)
                 d.execute("delete from events where id=?", (i,))
@@ -138,17 +141,18 @@ class Events:
 def watch(watcher, frames, events, camera, status=None):
     """Run until the frames end. status, if given, is updated with the measured speed."""
     status = {} if status is None else status
-    recent, busy, n, purged = deque(maxlen=CLIP_SECONDS * FPS), deque(maxlen=50), 0, 0
+    recent, busy, times, n, purged = deque(maxlen=CLIP_SECONDS * FPS), deque(maxlen=50), deque(maxlen=50), 0, 0
     watcher.reset()
     for t, f in frames:
         if time.time() - purged > 3600: events.purge(); purged = time.time()
         if f is None:
-            watcher.reset(); recent.clear(); status["connected"] = False
+            watcher.reset(); recent.clear(); times.clear(); status["connected"] = False
             continue
         t0 = time.perf_counter()
         recent.append(cv2.imencode(".jpg", f, [1, 85])[1])
         for _, score, alert, box in watcher.step(f, t):
             if alert: events.add(camera, score, list(recent), box); n += 1
-        busy.append(time.perf_counter() - t0)
-        status.update(connected=True, ms=1000 * float(np.mean(busy)), events=n)
+        busy.append(time.perf_counter() - t0); times.append(t)
+        rate = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 9 and times[-1] > times[0] else FPS
+        status.update(connected=True, ms=1000 * float(np.mean(busy)), rate=rate, events=n)
     return n
