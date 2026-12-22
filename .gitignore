@@ -1,0 +1,10 @@
+data/*
+!data/manifest/
+data/manifest/dataset-metadata.json
+.venv/
+__pycache__/
+*.pt
+models/.ultralytics/
+events/
+.pytest_cache/
+.claude/

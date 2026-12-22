@@ -1,0 +1,12 @@
+# To run the app. Training needs nothing here: it runs on Kaggle.
+ultralytics==8.4.51
+lap==0.5.14
+openvino==2026.5.1
+opencv-python==4.11.0.86
+numpy==1.26.4
+fastapi==0.135.2
+uvicorn==0.42.0
+python-multipart==0.0.26
+# Tests only
+pytest==9.0.2
+httpx==0.28.1

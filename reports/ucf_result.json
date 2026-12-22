@@ -1,0 +1,69 @@
+{
+ "x3d_s": {
+  "auc": [
+   0.639,
+   0.551,
+   0.718
+  ],
+  "auc_person_visible": [
+   0.548,
+   0.448,
+   0.647
+  ],
+  "ap": [
+   0.404,
+   0.29,
+   0.545
+  ],
+  "threshold": 0.6039,
+  "thefts_with_event": [
+   21,
+   50
+  ],
+  "normal_videos_with_event": [
+   49,
+   145
+  ],
+  "events_per_normal_hour": 49.9
+ },
+ "x3d_xs": {
+  "auc": [
+   0.64,
+   0.551,
+   0.722
+  ],
+  "auc_person_visible": [
+   0.549,
+   0.449,
+   0.651
+  ],
+  "ap": [
+   0.383,
+   0.275,
+   0.521
+  ],
+  "threshold": 0.5748,
+  "thefts_with_event": [
+   23,
+   50
+  ],
+  "normal_videos_with_event": [
+   47,
+   145
+  ],
+  "events_per_normal_hour": 28.0
+ },
+ "video_length_only": {
+  "auc": [
+   0.669,
+   0.577,
+   0.751
+  ],
+  "ap": [
+   0.387,
+   0.284,
+   0.535
+  ]
+ },
+ "normal_hours": 5.97
+}

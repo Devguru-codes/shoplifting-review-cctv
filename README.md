@@ -1,0 +1,105 @@
+# Shoplifting review from CCTV: a research prototype, and an honest test of it
+
+This program watches a camera, tracks each person, scores short windows of their movement, and saves a clip for a **person to review**. It runs on an ordinary CPU, without a graphics card.
+
+**It is not ready to protect a real shop.** The models work on places like the ones they were trained on, and mostly fail in new ones. Measuring that gap properly is the main result of this project.
+
+## Results
+
+AUC is the chance that a theft clip scores higher than a normal one: 0.5 is guessing, 1.0 is perfect.
+
+| Source tested | X3D-S, same source also in training | X3D-S, source never seen | X3D-XS, source never seen |
+|---|---|---|---|
+| Store (one shop's CCTV) | 0.73 | **0.60** [0.50, 0.70] | 0.50 [0.40, 0.63] |
+| Zenodo (staged, supermarkets) | 0.80 | **0.59** [0.52, 0.65] | 0.59 [0.54, 0.64] |
+| MNNIT (staged, one room) | not measurable, only one room | **0.87** [0.81, 0.92] | 0.77 [0.70, 0.84] |
+
+Brackets are 95% bootstrap intervals over recording groups. MNNIT is a single group, so its interval is over clips and is too narrow. Each number is one training run.
+
+- **Part of the unseen-source score is not about behaviour.** Clips where no one is tracked are mostly normal. Counting only clips with a visible person, X3D-S drops to 0.56 on Store and 0.51 on Zenodo.
+- **At a threshold that flags 5% of an unseen source's normal clips**, X3D-S finds 12% (Store), 15% (Zenodo) and 46% (MNNIT) of thefts. Guessing finds 5%.
+- **A much larger model did not help.** Frozen V-JEPA2 ViT-L features with a small head scored 0.53, 0.59 and 0.68 on the same unseen sources.
+- **Cropping to each person did help.** On full frames X3D-S scored 0.35, 0.53 and 0.55.
+
+### Final test: UCF-Crime
+
+**The models failed this test.** It uses 195 real-world videos, 50 of them shoplifting. It was run once, by [rules written beforehand](reports/final_test_rules.md), and nothing was retuned afterwards.
+
+| | X3D-S | X3D-XS | Video length alone |
+|---|---|---|---|
+| AUC, all videos | 0.64 [0.55, 0.72] | 0.64 [0.55, 0.72] | **0.67** [0.58, 0.75] |
+| AUC, only videos with a trackable person | 0.55 [0.45, 0.65] | 0.55 [0.45, 0.65] | |
+| Shoplifting videos that raised an alert | 21 of 50 | 23 of 50 | |
+| Normal videos that raised an alert | 49 of 145 | 47 of 145 | |
+| Alerts per hour of normal video | 50 | 28 | |
+
+Shoplifting videos in this set are longer, so simply guessing "theft" for long videos does as well as either model. Most of the normal videos are not from shops, so the alert rate is only a rough guide, but 28 to 50 false alerts an hour is far too many to use. Full numbers are in [reports/ucf_result.json](reports/ucf_result.json).
+
+## The leaks that would have hidden this
+
+The public datasets overlap heavily. Splitting them at random gives flattering scores. Before training I found and removed:
+
+| Problem | Found |
+|---|---|
+| Exact copies inside one Kaggle set | 855 files, only 637 different ones |
+| Clips cut from the UCF-Crime **test** videos, inside a training set | 18 |
+| MNNIT clips that are re-saved copies of overlapping footage | 115 pairs, 69 of them across a first draft of the split |
+| The same footage labelled both "theft" and "normal" | 19 pairs |
+| Store clips filmed at overlapping times | 57 pairs, found by reading the on-screen clock in all 673 clips |
+
+Copies were removed, or kept on one side of every split. `tests/test_data.py` fails if known overlapping footage crosses a split again. No footage is shared between the three training sources. A few Zenodo overlaps may remain, because the image check found 12 of 14 known overlaps when tested on the store set. The same people do reappear within a source, which is why the unseen-source column is the one to trust.
+
+## How it works
+
+```
+camera or file -> YOLO26n finds people -> ByteTrack follows them -> 3.2 s window per person
+               -> X3D score -> 2 of 3 windows over the threshold -> clip saved -> a person reviews it
+```
+
+| | Plain CPU | Raspberry Pi 5 |
+|---|---|---|
+| Classifier | X3D-S, 13 frames | X3D-XS, 4 frames |
+| Laptop CPU, whole pipeline, two short clips | 1.9 to 3.3x real time | 2.7 to 2.9x real time |
+| Measured on a Pi | not applicable | **no, I did not have one** |
+
+Training labels cover whole clips, not moments, so a clip's score is the average of its three highest windows. The two exported models match PyTorch to within 0.00001.
+
+## Run it
+
+Python 3.11. Choose your own password of 8 or more characters.
+
+```powershell
+pip install -r requirements.txt
+```
+```powershell
+$env:THEFT_PASSWORD = "choose-your-own"
+```
+```powershell
+python -m theft.app --source video.mp4 --camera "Aisle 2"
+```
+
+Open http://127.0.0.1:8000 with any user name and that password. For a camera use `--source rtsp://...`; on a Raspberry Pi add `--model x3d_xs`. One program watches one camera.
+
+- The page is only reachable from the same machine, and the app sends nothing anywhere.
+- Events and clips are in `events/` and are deleted after 30 days while the app is running. They are not encrypted.
+- No face recognition, and no guessing of age, gender or ethnicity.
+- Get local legal advice before pointing it at real customers.
+
+Tests: `python -m pytest tests`
+
+## Repeat the training
+
+Everything runs on free Kaggle GPUs, about 7 hours in total. With the `kaggle` command set up and `ME` as your Kaggle user name:
+
+1. `python kaggle/push.py audit --user ME -d vanhung23668291/retail-shoplifting-video-dataset -d omarelg/shoplifting-videos-dataset -d mohamedhisham20/shoplifting-dataset-2-0-4-labels -d bypktt/ucf-crimes`
+2. Download its output to `data/audit`, run `python -m theft.data data/audit`, and upload `data/manifest` as a private dataset named `theft-manifest`.
+3. `python kaggle/push.py preprocess --gpu`, with the four datasets above and `-d ME/theft-manifest`.
+4. `python kaggle/push.py train --gpu -k ME/theft-preprocess -d ME/theft-manifest --set EPOCHS=15 --set "RUNS=x3d_s:person:all;x3d_xs:person:all"`. Use `loso-store`, `loso-zenodo`, `loso-mnnit` or `cv0` to `cv4` in place of `all` for the tests above.
+5. Download the results to `data/runs`, then `python tools/export.py data/runs` and `python tools/scores.py data/runs`.
+
+## Data and licence
+
+- Trained on [MNNIT](https://data.mendeley.com/datasets/r3yjf35hzr) (CC BY 4.0), [Zenodo 10149996](https://zenodo.org/records/10149996) (CC BY 4.0) and two Kaggle sets of one shop ([1](https://www.kaggle.com/datasets/omarelg/shoplifting-videos-dataset), [2](https://www.kaggle.com/datasets/mohamedhisham20/shoplifting-dataset-2-0-4-labels)) whose original source is not documented. Tested on [UCF-Crime](https://www.crcv.ucf.edu/research/real-world-anomaly-detection-in-surveillance-videos/). No video is included here.
+- Code: AGPL-3.0, because it uses [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics). X3D comes from [PyTorchVideo](https://github.com/facebookresearch/pytorchvideo).
+
+See [MODEL_CARD.md](MODEL_CARD.md) for limits and misuse, and [PLAN.md](PLAN.md) for the original plan.
