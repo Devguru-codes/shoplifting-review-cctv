@@ -1,6 +1,6 @@
 """Pretend to be a CCTV camera: loops a video file over RTSP on this computer. Needs ffmpeg.
 python tools/simulate_camera.py video.mp4   ->   rtsp://127.0.0.1:8554/any-name   (every viewer gets its own stream)"""
-import argparse, socket, socketserver, subprocess
+import argparse, socket, socketserver, subprocess, threading
 
 SDP = "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=camera\r\nt=0 0\r\nm=video 0 RTP/AVP 96\r\na=rtpmap:96 H264/90000\r\na=fmtp:96 packetization-mode=1\r\na=control:video\r\n"
 
@@ -28,8 +28,11 @@ class Viewer(socketserver.StreamRequestHandler):
 
     def play(self, rtp):
         codec = ["copy", "-bsf:v", "h264_mp4toannexb"] if o.copy else ["libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "30", "-pix_fmt", "yuv420p"]
+        # The second output is thrown away here. Its pipe breaks if this program is killed, which makes ffmpeg stop too.
         ff = subprocess.Popen(["ffmpeg", "-v", "error", "-re", "-stream_loop", "-1", "-i", o.video, "-an", "-c:v", *codec, "-payload_type", "96",
-                               "-f", "rtp", f"rtp://127.0.0.1:{rtp.getsockname()[1]}?pkt_size=1300"], stdout=subprocess.DEVNULL)
+                               "-f", "rtp", f"rtp://127.0.0.1:{rtp.getsockname()[1]}?pkt_size=1300",
+                               "-an", "-c:v", "copy", "-f", "matroska", "-flush_packets", "1", "-"], stdout=subprocess.PIPE)
+        threading.Thread(target=lambda: all(iter(lambda: ff.stdout.read(65536), b"")), daemon=True).start()
         try:
             while True:
                 d = rtp.recv(65535)

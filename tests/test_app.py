@@ -35,10 +35,14 @@ def test_event_is_saved_reviewed_and_purged(tmp_path):
     c = TestClient(make_app(ev, "test-password", {"<i>Door": {}}), base_url="http://127.0.0.1:8000")
     assert c.get("/").status_code == 401 and c.get(f"/clip/{i}").status_code == 401 and c.get("/", auth=("a", "no")).status_code == 401
     c.auth = ("a", "test-password")
-    assert "&lt;b&gt;Door" in c.get("/").text and "&lt;i&gt;Door: NO VIDEO YET" in c.get("/").text and c.get(f"/clip/{i}").content[:4] == b"\x1aE\xdf\xa3"
+    assert "&lt;b&gt;Door" in c.get("/").text and "&lt;i&gt;Door: starting" in c.get("/").text and c.get(f"/clip/{i}").content[:4] == b"\x1aE\xdf\xa3"
     post = lambda origin, v: c.post(f"/review/{i}", data={"verdict": v}, headers={"origin": origin}, follow_redirects=False).status_code
     assert post("http://evil.example", "false") == 403 and post("http://127.0.0.1:8000", "nonsense") == 422
-    assert post("http://127.0.0.1:8000", "false") == 303 and "False alarm." in c.get("/").text
+    assert post("http://127.0.0.1:8000", "false") == 303 and "Saved: false alarm" in c.get(f"/?done={i}").text
+    assert "No clips waiting" in c.get("/").text and "aria-pressed=\"true\"" in c.get("/?show=reviewed").text
+    assert post("http://127.0.0.1:8000", "undo") == 303 and f'action="/review/{i}"' in c.get("/").text and "No clips waiting" not in c.get("/").text
+    assert c.get(f"/strip/{i}").content[:2] == b"\xff\xd8" and c.get("/status").json()["waiting"] == 1
+    assert c.get("/web/style.css").status_code == 200 and c.get("/web/..%2Fapp.py").status_code == 404 and c.get("/?show=x").status_code == 404
 
     assert ev.purge() == 0
     with ev.db() as d: d.execute("update events set time=?", (time.time() - 31 * 86400,))
@@ -73,5 +77,5 @@ def test_camera_file(tmp_path, monkeypatch):
 
 
 def test_status_says_when_a_camera_is_not_really_watched():
-    assert "NOT CONNECTED" in describe({"connected": False}) and "NOT CONNECTED" in describe({"connected": False, "ms": 9, "rate": 5})
-    assert "TOO SLOW" in describe({"connected": True, "ms": 9, "rate": 3}) and describe({"connected": True, "ms": 9, "rate": 4.9}) == "connected"
+    assert describe({"connected": False})[0] == describe({"connected": False, "ms": 9, "rate": 5})[0] == "fault"
+    assert describe({"connected": True, "ms": 9, "rate": 3})[0] == "fault" and describe({"connected": True, "ms": 9, "rate": 4.9})[0] == "ok" and describe({})[0] == "idle"

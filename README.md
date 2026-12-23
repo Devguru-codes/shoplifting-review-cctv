@@ -80,6 +80,7 @@ python -m theft.app --source video.mp4 --camera "Aisle 2"
 
 Open http://127.0.0.1:8000 with any user name and that password. For one camera use `--source rtsp://...`; on a Raspberry Pi add `--model x3d_xs`.
 
+- Pick a clip on the left, watch it, then press `F` (needs follow-up) or `X` (false alarm). The next clip opens by itself, and you can undo. The eight frames under the video jump to that moment.
 - The page is only reachable from the same machine, and the app sends nothing anywhere.
 - Events and clips are in `events/` and are deleted after 30 days while the app is running. They are not encrypted.
 - No face recognition, and no guessing of age, gender or ethnicity.
@@ -130,6 +131,7 @@ Everything runs on free Kaggle GPUs, about 7 hours in total. With the `kaggle` c
 ## Data and licence
 
 - Trained on [MNNIT](https://data.mendeley.com/datasets/r3yjf35hzr) (CC BY 4.0), [Zenodo 10149996](https://zenodo.org/records/10149996) (CC BY 4.0) and two Kaggle sets of one shop ([1](https://www.kaggle.com/datasets/omarelg/shoplifting-videos-dataset), [2](https://www.kaggle.com/datasets/mohamedhisham20/shoplifting-dataset-2-0-4-labels)) whose original source is not documented. Tested on [UCF-Crime](https://www.crcv.ucf.edu/research/real-world-anomaly-detection-in-surveillance-videos/). No video is included here.
+- The page's font is [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next), SIL Open Font License 1.1.
 - Code: AGPL-3.0, because it uses [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics). X3D comes from [PyTorchVideo](https://github.com/facebookresearch/pytorchvideo).
 
 See [MODEL_CARD.md](MODEL_CARD.md) for limits and misuse, and [PLAN.md](PLAN.md) for the original plan.

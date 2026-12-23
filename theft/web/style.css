@@ -1,0 +1,78 @@
+/* Yellow is the colour of the box the software draws around a person. It means "look here" and is used for nothing else. */
+@font-face { font-family: Atkinson; src: url(atkinson.woff2) format("woff2"); font-weight: 400 700; font-display: swap }
+:root {
+  color-scheme: light dark;
+  --shell: #0b3b47; --shell-raised: #17505e; --on-shell: #fff; --on-shell-soft: #bcd6dc;
+  --look: #ffc800; --on-look: #06252d;
+  --ground: #e6edee; --ink: #0a2027; --soft: #435c65; --line: #a9bdc2; --control: #fff; --edge: #0b3b47;
+  --fault: #ffe1d9; --on-fault: #7d1a07;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ground: #0c191d; --ink: #e4eef0; --soft: #a3bac1; --line: #35505a; --control: #14303a; --edge: #8fc3cf }
+}
+* { box-sizing: border-box }
+body { margin: 0; min-height: 100dvh; display: grid; grid: auto auto 1fr / 19rem minmax(0, 1fr); font: 1.0625rem/1.5 Atkinson, system-ui, sans-serif; color: var(--ink); background: var(--ground); font-variant-numeric: tabular-nums; accent-color: var(--edge) }
+h1, h2, h3, p, ul { margin: 0; padding: 0 } ul { list-style: none }
+h1, h2 { line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere }
+a { color: inherit; text-underline-offset: .2em }
+svg { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+:focus-visible { outline: 3px solid var(--edge); outline-offset: 2px } ::selection { background: var(--look); color: var(--on-look) }
+.skip { position: absolute; left: -99rem } .skip:focus { left: 1rem; top: 1rem; z-index: 2; padding: .5rem 1rem; background: var(--look); color: var(--on-look) }
+
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 2rem; padding: .875rem 1.5rem; color: var(--on-shell); background: var(--shell) }
+header h1 { font-size: 1.25rem; font-weight: 700 }
+header :focus-visible, nav :focus-visible { outline-color: var(--look) }
+#cameras { display: flex; flex-wrap: wrap; gap: .375rem 1.25rem; margin-left: auto }
+#cameras li { display: flex; align-items: center; gap: .4rem; overflow-wrap: anywhere }
+#cameras li.idle { color: var(--on-shell-soft) }
+#cameras li.fault { padding: .125rem .625rem; border-radius: 4px; background: var(--fault); color: var(--on-fault); font-weight: 600 }
+
+nav { grid-row: 3; display: flex; flex-direction: column; padding: 0 .75rem 1.5rem; color: var(--on-shell); background: var(--shell) }
+.views { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: .75rem; border-bottom: 1px solid var(--shell-raised) }
+.views a { padding: .625rem .75rem; text-decoration: none; color: var(--on-shell-soft) }
+.views a:hover { color: var(--on-shell) }
+.views a { border-bottom: 3px solid transparent }
+.views [aria-current] { color: var(--on-shell); font-weight: 700; border-color: var(--on-shell) }
+#new a { display: block; margin-bottom: .75rem; padding: .625rem .75rem; border: 2px solid var(--look); border-radius: 4px; font-weight: 600 }
+nav h2 { padding: 1rem .75rem .25rem; font-size: 1rem; font-weight: 600; color: var(--on-shell-soft) }
+nav h2:first-of-type { padding-top: .25rem }
+.queue a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 .875rem; align-items: baseline; padding: .625rem .75rem; border-radius: 4px; text-decoration: none }
+.queue a:hover { background: var(--shell-raised) }
+.queue a[aria-current] { background: var(--look); color: var(--on-look); font-weight: 700 }
+.queue span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.queue small { grid-column: 2; font-size: .9375rem; color: var(--on-shell-soft) } .queue [aria-current] small { color: inherit; font-weight: 400 }
+nav > p { padding: .75rem; color: var(--on-shell-soft) }
+
+main { grid-area: 3 / 2; width: 100%; max-width: 68rem; padding: 1.5rem clamp(1rem, 3vw, 2.5rem) 2.5rem }
+main > h2 { font-size: clamp(1.5rem, 1.1rem + 1.4vw, 2.125rem); font-weight: 700; letter-spacing: -.01em }
+.about { max-width: 65ch; margin: .375rem 0 1.125rem; color: var(--soft) }
+/* Video, frame strip and buttons share one width, chosen so all three fit on the screen together. */
+.work { width: min(100%, calc((100dvh - 20.5rem) / (1 / var(--shape, 1.333) + .125 / var(--shape, 1.333)))); min-width: min(100%, 26rem) }
+video { display: block; width: 100%; background: #000 }
+.strip { position: relative } .strip img { display: block; width: 100%; height: auto; min-height: 2rem; background: #000 }
+.strip div { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, 1fr) }
+.strip button { min-width: 0; padding: 0; border: 0; background: none; cursor: pointer }
+.strip button:hover { box-shadow: inset 0 0 0 2px #fff } .strip button[aria-current], .strip button:focus-visible { outline: 0; box-shadow: inset 0 0 0 3px var(--look) }
+.decide { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.125rem }
+.decide button, .notice button { display: inline-flex; align-items: center; justify-content: center; gap: .625rem; min-height: 3rem; padding: .5rem 1.25rem; font: inherit; font-weight: 700; color: var(--ink); background: var(--control); border: 2px solid var(--edge); border-radius: 4px; cursor: pointer; touch-action: manipulation; transition: background-color .12s, color .12s }
+.decide button { flex: 1 1 12rem }
+.decide button:hover, .notice button:hover, .decide [aria-pressed=true] { color: var(--ground); background: var(--edge) }
+.decide button:active { transform: translateY(1px) }
+kbd { font: inherit; font-weight: 400; color: inherit; opacity: .8 }
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .75rem } .notice button { min-height: 2.75rem; padding: .25rem 1rem }
+.gone { max-width: 65ch; padding: 1.25rem; border: 2px solid var(--line); border-radius: 4px }
+.empty { max-width: 34rem; padding-top: clamp(1rem, 12vh, 7rem) } .empty p { margin-top: .75rem; color: var(--soft) }
+#lost { grid-column: 1 / -1; padding: .625rem 1.5rem; font-weight: 600; background: var(--fault); color: var(--on-fault) }
+
+@media (max-width: 52rem) {
+  body { grid: auto auto auto 1fr / minmax(0, 1fr) }
+  header { padding: .75rem 1rem } #cameras { margin-left: 0 }
+  main { grid-area: 3 / 1; padding: 1rem 1rem 1.5rem; display: flex; flex-direction: column } .notice { order: -1; margin: 0 0 1rem }
+  .work { width: auto } .clip { margin-inline: -1rem }
+  nav { grid-row: 4; padding-top: .5rem }
+  .decide { position: sticky; bottom: 0; margin: 0 -1rem; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); flex-wrap: nowrap; background: var(--ground) }
+  .decide button { flex-basis: auto; padding-inline: .5rem; gap: .4rem; font-size: 1rem; white-space: nowrap } kbd { display: none }
+}
+@media (max-width: 21rem) { .decide svg { display: none } }
+@media (hover: none) { kbd { display: none } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }

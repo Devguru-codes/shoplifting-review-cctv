@@ -1,18 +1,20 @@
 """Watch cameras or a video file and review the events.
 One camera: python -m theft.app --source rtsp://... --camera "Aisle 2"     Several: python -m theft.app --cameras cameras.json"""
 import argparse, html, json, os, secrets, sys, threading, time
+from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+import cv2
+import numpy as np
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
+from .page import VERDICTS, cameras, render
 from .pipeline import FPS, Events, Watcher, file_frames, live_frames, watch
 
-VERDICTS = {"correct": "Worth reviewing", "false": "False alarm"}
-STYLE = """body{font:16px system-ui;max-width:60rem;margin:2rem auto;padding:0 1rem;color:#1c1c1c;background:#fff}
-article{border-top:1px solid #ccc;padding:1rem 0}video{width:100%;max-width:40rem;background:#000}button{font:inherit;padding:.5rem 1rem;margin-right:.5rem}
-@media(prefers-color-scheme:dark){body{color:#eee;background:#161616}}"""
+WEB = Path(__file__).parent / "web"
+ASSETS = {"style.css": "text/css", "app.js": "text/javascript", "atkinson.woff2": "font/woff2"}
 
 
 def load_cameras(path):
@@ -27,11 +29,21 @@ def load_cameras(path):
 
 
 def describe(s):
-    if "ended" in s: return "video finished"
-    if "ms" not in s: return "NO VIDEO YET" if "connected" not in s else "NOT CONNECTED, retrying"
-    if not s["connected"]: return "NOT CONNECTED, retrying"
-    if s["rate"] < 0.8 * FPS: return f"TOO SLOW: {s['rate']:.1f} of {FPS} frames a second, scores are unreliable. Use fewer cameras on this computer"
-    return "connected"
+    """A camera's state for the page: ("ok" | "idle" | "fault", words)."""
+    if "ended" in s: return "idle", "video finished"
+    if "connected" not in s: return "idle", "starting"
+    if not s["connected"]: return "fault", "not connected, trying again"
+    if s["rate"] < 0.8 * FPS: return "fault", f"too slow ({s['rate']:.1f} of {FPS} frames a second), so it may miss things. Use fewer cameras on this computer"
+    return "ok", "connected"
+
+
+def strip(path, n=8, width=160):
+    """n frames spread over the clip, side by side, as a JPEG."""
+    cap, frames = cv2.VideoCapture(str(path)), []
+    while (got := cap.read())[0]: frames.append(cv2.resize(got[1], (width, width * got[1].shape[0] // got[1].shape[1]), interpolation=cv2.INTER_AREA))
+    cap.release()
+    if not frames: raise HTTPException(404)
+    return cv2.imencode(".jpg", np.hstack([frames[k] for k in np.linspace(0, len(frames) - 1, n).round().astype(int)]), [1, 80])[1].tobytes()
 
 
 def make_app(events, password, status):
@@ -43,31 +55,61 @@ def make_app(events, password, status):
 
     app = FastAPI(dependencies=[Depends(login)], docs_url=None, redoc_url=None, openapi_url=None)
 
+    @app.middleware("http")
+    async def protect(request, call_next):
+        r = await call_next(request)
+        r.headers.update({"Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+                          "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin"})
+        return r
+
+    def states(): return [(name, *describe(s)) for name, s in list(status.items())]
+
+    def file(i):
+        with events.db() as d: row = d.execute("select clip from events where id=?", (i,)).fetchone()
+        return events.dir / row[0] if row and (events.dir / row[0]).exists() else None
+
+    def counts(d): return dict(zip(("waiting", "reviewed", "newest"), d.execute("select count(*) - count(verdict), count(verdict), coalesce(max(id), 0) from events").fetchone()))
+
     @app.get("/", response_class=HTMLResponse)
-    def page():
+    def page(show: str = "waiting", clip: int = 0, done: int = 0):
+        if show not in ("waiting", "reviewed"): raise HTTPException(404)
+        cols = "select id,time,camera,score,verdict from events where "
         with events.db() as d:
-            rows = d.execute("select id,time,camera,score,verdict from events order by verdict is not null, id desc limit 100").fetchall()
-        cards = "".join(f"""<article><h2>{html.escape(cam)}, {time.strftime('%d %b %Y %H:%M:%S', time.localtime(t))}</h2>
-<p>Score {score:.2f}. {VERDICTS.get(v, 'Not reviewed yet')}.</p><video controls preload="metadata" src="/clip/{i}"></video>
-<form method="post" action="/review/{i}">{''.join(f'<button name="verdict" value="{k}">{x}</button>' for k, x in VERDICTS.items())}</form></article>"""
-                        for i, t, cam, score, v in rows)
-        live = "".join(f"<li>{html.escape(name)}: {describe(s)}</li>" for name, s in list(status.items()))
-        return f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Clips to review</title><style>{STYLE}</style>
-<h1>Clips to review</h1><ul>{live}</ul><p>The software is often wrong: a clip here is a reason to look, not evidence that anyone stole something.</p>{cards or '<p>Nothing to review.</p>'}</html>"""
+            total = counts(d)
+            rows = d.execute(cols + f"verdict is {'not' if show == 'reviewed' else ''} null order by id desc limit 100").fetchall()
+            chosen = d.execute(cols + "id=?", (clip,)).fetchone() or (rows[0] if rows else None)
+            undo = d.execute("select id,verdict from events where id=? and verdict is not null", (done,)).fetchone()
+        return render(rows, total, show, chosen, undo, states(), bool(chosen and file(chosen[0])), total["newest"])
+
+    @app.get("/status")
+    def live():
+        with events.db() as d: total = counts(d)
+        return dict(total, cameras=cameras(states()))
+
+    @app.get("/web/{name}")
+    def asset(name: str):
+        if name not in ASSETS: raise HTTPException(404)
+        return FileResponse(WEB / name, media_type=ASSETS[name], headers={"Cache-Control": "no-cache"})
 
     @app.get("/clip/{i}")
     def clip(i: int):
-        with events.db() as d: row = d.execute("select clip from events where id=?", (i,)).fetchone()
-        if not row or not (events.dir / row[0]).exists(): raise HTTPException(404)
-        return FileResponse(events.dir / row[0], media_type="video/webm")
+        if not (f := file(i)): raise HTTPException(404)
+        return FileResponse(f, media_type="video/webm")
+
+    @app.get("/strip/{i}")
+    def frames(i: int):
+        if not (f := file(i)): raise HTTPException(404)
+        return Response(strip(f), media_type="image/jpeg")
 
     @app.post("/review/{i}")
     def review(i: int, request: Request, verdict: str = Form()):
         # Browsers resend Basic logins on their own, so refuse forms posted from other sites.
         if urlsplit(request.headers.get("origin", "")).netloc != request.headers.get("host"): raise HTTPException(403)
-        if verdict not in VERDICTS: raise HTTPException(422)
-        with events.db() as d: d.execute("update events set verdict=? where id=?", (verdict, i))
-        return RedirectResponse("/", 303)
+        if verdict not in VERDICTS and verdict != "undo": raise HTTPException(422)
+        with events.db() as d:
+            d.execute("update events set verdict=? where id=?", (None if verdict == "undo" else verdict, i))
+            older = d.execute("select max(id) from events where verdict is null and id < ?", (i,)).fetchone()[0]
+        return RedirectResponse(f"/?clip={i}" if verdict == "undo" else f"/?clip={older or 0}&done={i}", 303)
 
     return app
 
