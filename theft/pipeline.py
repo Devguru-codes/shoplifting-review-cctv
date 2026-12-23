@@ -154,5 +154,5 @@ def watch(watcher, frames, events, camera, status=None):
             if alert: events.add(camera, score, list(recent), box); n += 1
         busy.append(time.perf_counter() - t0); times.append(t)
         rate = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 9 and times[-1] > times[0] else FPS
-        status.update(connected=True, ms=1000 * float(np.mean(busy)), rate=rate, events=n)
+        status.update(connected=True, ms=1000 * float(np.mean(busy)), rate=rate, events=n, frame=(recent[-1], list(watcher.seen[-1].values())))
     return n

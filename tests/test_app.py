@@ -19,7 +19,7 @@ def test_alert_needs_two_of_three_and_cools_down():
 
 class Fake:
     """Stands in for the models: raises one event at frame 20."""
-    resets = 0
+    resets, seen = 0, [{1: (5, 5, 50, 50)}]
     def reset(self): self.n = 0; self.resets += 1
     def step(self, f, t): self.n += 1; return [(1, .9, self.n == 20, (5, 5, 50, 50))]
 
@@ -27,21 +27,23 @@ class Fake:
 def test_event_is_saved_reviewed_and_purged(tmp_path):
     ev, fake = Events(tmp_path), Fake()
     f = np.zeros((96, 128, 3), np.uint8)
-    assert watch(fake, [(i / 5, f) for i in range(10)] + [(2, None)] + [(i / 5, f) for i in range(25)], ev, "<b>Door</b>") == 1
+    assert watch(fake, [(i / 5, f) for i in range(10)] + [(2, None)] + [(i / 5, f) for i in range(25)], ev, "<b>Door</b>", seen := {}) == 1
     assert fake.resets == 2                       # start, and after the lost connection
     with ev.db() as d: i, clip = d.execute("select id, clip from events").fetchone()
     cap = cv2.VideoCapture(str(tmp_path / clip)); assert cap.read()[0]; cap.release()
 
-    c = TestClient(make_app(ev, "test-password", {"<i>Door": {}}), base_url="http://127.0.0.1:8000")
+    c = TestClient(make_app(ev, "test-password", {"<i>Door": {}, "Till": seen}), base_url="http://127.0.0.1:8000")
     assert c.get("/").status_code == 401 and c.get(f"/clip/{i}").status_code == 401 and c.get("/", auth=("a", "no")).status_code == 401
     c.auth = ("a", "test-password")
-    assert "&lt;b&gt;Door" in c.get("/").text and "&lt;i&gt;Door: starting" in c.get("/").text and c.get(f"/clip/{i}").content[:4] == b"\x1aE\xdf\xa3"
+    assert "&lt;b&gt;Door" in c.get("/").text and "&lt;i&gt;Door</b><span>Starting" in c.get("/?show=live").text and c.get(f"/clip/{i}").content[:4] == b"\x1aE\xdf\xa3"
     post = lambda origin, v: c.post(f"/review/{i}", data={"verdict": v}, headers={"origin": origin}, follow_redirects=False).status_code
     assert post("http://evil.example", "false") == 403 and post("http://127.0.0.1:8000", "nonsense") == 422
     assert post("http://127.0.0.1:8000", "false") == 303 and "Saved: false alarm" in c.get(f"/?done={i}").text
-    assert "No clips waiting" in c.get("/").text and "aria-pressed=\"true\"" in c.get("/?show=reviewed").text
-    assert post("http://127.0.0.1:8000", "undo") == 303 and f'action="/review/{i}"' in c.get("/").text and "No clips waiting" not in c.get("/").text
+    assert "Nothing to review" in c.get("/").text and "aria-pressed=\"true\"" in c.get("/?show=reviewed").text
+    assert post("http://127.0.0.1:8000", "undo") == 303 and f'action="/review/{i}"' in c.get("/").text and "Nothing to review" not in c.get("/").text
     assert c.get(f"/strip/{i}").content[:2] == b"\xff\xd8" and c.get("/status").json()["waiting"] == 1
+    live = cv2.imdecode(np.frombuffer(c.get("/live/1").content, np.uint8), 1)
+    assert live.shape == f.shape and live[5, 25].min() > 200 and [c.get(f"/live/{k}").status_code for k in (0, 2, -1)] == [204, 404, 404]    # box drawn; no picture yet; no such camera
     assert c.get("/web/style.css").status_code == 200 and c.get("/web/..%2Fapp.py").status_code == 404 and c.get("/?show=x").status_code == 404
 
     assert ev.purge() == 0
@@ -78,4 +80,4 @@ def test_camera_file(tmp_path, monkeypatch):
 
 def test_status_says_when_a_camera_is_not_really_watched():
     assert describe({"connected": False})[0] == describe({"connected": False, "ms": 9, "rate": 5})[0] == "fault"
-    assert describe({"connected": True, "ms": 9, "rate": 3})[0] == "fault" and describe({"connected": True, "ms": 9, "rate": 4.9})[0] == "ok" and describe({})[0] == "idle"
+    assert describe({"connected": True, "ms": 9, "rate": 3})[0] == "slow" and describe({"connected": True, "ms": 9, "rate": 4.9})[0] == "ok" and describe({})[0] == "idle"

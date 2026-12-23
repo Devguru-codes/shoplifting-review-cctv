@@ -10,11 +10,11 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
-from .page import VERDICTS, cameras, render
+from .page import VERDICTS, VIEWS, label, render, summary
 from .pipeline import FPS, Events, Watcher, file_frames, live_frames, watch
 
 WEB = Path(__file__).parent / "web"
-ASSETS = {"style.css": "text/css", "app.js": "text/javascript", "atkinson.woff2": "font/woff2"}
+ASSETS = {"style.css": "text/css", "app.js": "text/javascript", "archivo.woff2": "font/woff2", "icon.svg": "image/svg+xml"}
 
 
 def load_cameras(path):
@@ -29,11 +29,11 @@ def load_cameras(path):
 
 
 def describe(s):
-    """A camera's state for the page: ("ok" | "idle" | "fault", words)."""
+    """A camera's state for the page: ("ok" | "idle" | "slow" | "fault", words)."""
     if "ended" in s: return "idle", "video finished"
     if "connected" not in s: return "idle", "starting"
     if not s["connected"]: return "fault", "not connected, trying again"
-    if s["rate"] < 0.8 * FPS: return "fault", f"too slow ({s['rate']:.1f} of {FPS} frames a second), so it may miss things. Use fewer cameras on this computer"
+    if s["rate"] < 0.8 * FPS: return "slow", f"too slow ({s['rate']:.1f} of {FPS} frames a second), so it may miss things. Use fewer cameras on this computer"
     return "ok", "connected"
 
 
@@ -72,19 +72,21 @@ def make_app(events, password, status):
 
     @app.get("/", response_class=HTMLResponse)
     def page(show: str = "waiting", clip: int = 0, done: int = 0):
-        if show not in ("waiting", "reviewed"): raise HTTPException(404)
+        if show not in VIEWS: raise HTTPException(404)
         cols = "select id,time,camera,score,verdict from events where "
         with events.db() as d:
             total = counts(d)
-            rows = d.execute(cols + f"verdict is {'not' if show == 'reviewed' else ''} null order by id desc limit 100").fetchall()
+            rows = [] if show == "live" else d.execute(cols + f"verdict is {'not' if show == 'reviewed' else ''} null order by id desc limit 100").fetchall()
             chosen = d.execute(cols + "id=?", (clip,)).fetchone() or (rows[0] if rows else None)
             undo = d.execute("select id,verdict from events where id=? and verdict is not null", (done,)).fetchone()
-        return render(rows, total, show, chosen, undo, states(), bool(chosen and file(chosen[0])), total["newest"])
+        newest = total.pop("newest")
+        return render(rows, total, show, chosen, undo, states(), bool(chosen and file(chosen[0])), newest)
 
     @app.get("/status")
     def live():
         with events.db() as d: total = counts(d)
-        return dict(total, cameras=cameras(states()))
+        now = states()
+        return dict(total, summary=summary(now), labels=[label(name, text) for name, _, text in now], kinds=[s for _, s, _ in now])
 
     @app.get("/web/{name}")
     def asset(name: str):
@@ -99,7 +101,17 @@ def make_app(events, password, status):
     @app.get("/strip/{i}")
     def frames(i: int):
         if not (f := file(i)): raise HTTPException(404)
-        return Response(strip(f), media_type="image/jpeg")
+        return Response(strip(f), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+    @app.get("/live/{k}")
+    def picture(k: int):
+        if not 0 <= k < len(status): raise HTTPException(404)
+        s = list(status.values())[k]
+        if "frame" not in s: return Response(status_code=204)
+        jpeg, boxes = s["frame"]
+        img = cv2.imdecode(jpeg, 1)
+        for x0, y0, x1, y1 in boxes: cv2.rectangle(img, (int(x0), int(y0)), (int(x1), int(y1)), (255, 255, 255), 2)
+        return Response(cv2.imencode(".jpg", img, [1, 80])[1].tobytes(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     @app.post("/review/{i}")
     def review(i: int, request: Request, verdict: str = Form()):

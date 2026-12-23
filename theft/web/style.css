@@ -1,78 +1,77 @@
-/* Yellow is the colour of the box the software draws around a person. It means "look here" and is used for nothing else. */
-@font-face { font-family: Atkinson; src: url(atkinson.woff2) format("woff2"); font-weight: 400 700; font-display: swap }
-:root {
-  color-scheme: light dark;
-  --shell: #0b3b47; --shell-raised: #17505e; --on-shell: #fff; --on-shell-soft: #bcd6dc;
-  --look: #ffc800; --on-look: #06252d;
-  --ground: #e6edee; --ink: #0a2027; --soft: #435c65; --line: #a9bdc2; --control: #fff; --edge: #0b3b47;
-  --fault: #ffe1d9; --on-fault: #7d1a07;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --ground: #0c191d; --ink: #e4eef0; --soft: #a3bac1; --line: #35505a; --control: #14303a; --edge: #8fc3cf }
-}
+/* Neutral greys, so the footage is the only colour on screen. Yellow is the box the software draws round a person,
+   and here it always means "this one": the open clip and the moment you are at. */
+@font-face { font-family: Archivo; src: url(archivo.woff2) format("woff2"); font-weight: 400 700; font-stretch: 100% 125%; font-display: swap }
+:root { color-scheme: dark; --well: #101112; --ground: #1d1f21; --raised: #2b2e31; --lift: #3a3e42; --ink: #f4f4f2; --soft: #b0b5b9; --look: #ffc800; --fault: #ff9b85; --pad: clamp(1rem, 2vw, 1.75rem) }
 * { box-sizing: border-box }
-body { margin: 0; min-height: 100dvh; display: grid; grid: auto auto 1fr / 19rem minmax(0, 1fr); font: 1.0625rem/1.5 Atkinson, system-ui, sans-serif; color: var(--ink); background: var(--ground); font-variant-numeric: tabular-nums; accent-color: var(--edge) }
-h1, h2, h3, p, ul { margin: 0; padding: 0 } ul { list-style: none }
-h1, h2 { line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere }
-a { color: inherit; text-underline-offset: .2em }
-svg { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
-:focus-visible { outline: 3px solid var(--edge); outline-offset: 2px } ::selection { background: var(--look); color: var(--on-look) }
-.skip { position: absolute; left: -99rem } .skip:focus { left: 1rem; top: 1rem; z-index: 2; padding: .5rem 1rem; background: var(--look); color: var(--on-look) }
+[hidden] { display: none !important }
+body { margin: 0; min-height: 100dvh; font: 1rem/1.45 Archivo, system-ui, sans-serif; color: var(--ink); background: var(--ground); font-variant-numeric: tabular-nums }
+h1, h2, h3, p, ul { margin: 0; padding: 0; font-weight: inherit } ul { list-style: none }
+a { color: inherit } button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation }
+svg { width: 1.25rem; height: 1.25rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+:focus-visible { outline: 3px solid var(--look); outline-offset: 3px } ::selection { background: var(--look); color: var(--well) }
+.skip { position: absolute; left: -99rem } .skip:focus { left: 1rem; top: .5rem; z-index: 9; padding: .5rem 1rem; background: var(--look); color: var(--well) }
 
-header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 2rem; padding: .875rem 1.5rem; color: var(--on-shell); background: var(--shell) }
-header h1 { font-size: 1.25rem; font-weight: 700 }
-header :focus-visible, nav :focus-visible { outline-color: var(--look) }
-#cameras { display: flex; flex-wrap: wrap; gap: .375rem 1.25rem; margin-left: auto }
-#cameras li { display: flex; align-items: center; gap: .4rem; overflow-wrap: anywhere }
-#cameras li.idle { color: var(--on-shell-soft) }
-#cameras li.fault { padding: .125rem .625rem; border-radius: 4px; background: var(--fault); color: var(--on-fault); font-weight: 600 }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; min-height: 4rem; padding: .5rem var(--pad) }
+header h1 { font-size: 1.125rem; font-weight: 700; font-stretch: 118%; letter-spacing: -.01em }
+.views { display: flex; gap: .25rem; margin-left: .5rem }
+.views a { padding: .5rem .875rem; border-radius: 99px; color: var(--soft); text-decoration: none; font-weight: 500 }
+.views a:hover { color: var(--ink); background: var(--raised) } .views [aria-current] { color: var(--ink); background: var(--lift) }
+.views span { margin-left: .25rem; opacity: .75 }
+#cameras { margin-left: auto; color: var(--soft) } #cameras strong { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; color: var(--fault) }
+#lost { padding: .75rem var(--pad); font-weight: 600; color: var(--well); background: var(--fault) }
 
-nav { grid-row: 3; display: flex; flex-direction: column; padding: 0 .75rem 1.5rem; color: var(--on-shell); background: var(--shell) }
-.views { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: .75rem; border-bottom: 1px solid var(--shell-raised) }
-.views a { padding: .625rem .75rem; text-decoration: none; color: var(--on-shell-soft) }
-.views a:hover { color: var(--on-shell) }
-.views a { border-bottom: 3px solid transparent }
-.views [aria-current] { color: var(--on-shell); font-weight: 700; border-color: var(--on-shell) }
-#new a { display: block; margin-bottom: .75rem; padding: .625rem .75rem; border: 2px solid var(--look); border-radius: 4px; font-weight: 600 }
-nav h2 { padding: 1rem .75rem .25rem; font-size: 1rem; font-weight: 600; color: var(--on-shell-soft) }
-nav h2:first-of-type { padding-top: .25rem }
-.queue a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 .875rem; align-items: baseline; padding: .625rem .75rem; border-radius: 4px; text-decoration: none }
-.queue a:hover { background: var(--shell-raised) }
-.queue a[aria-current] { background: var(--look); color: var(--on-look); font-weight: 700 }
-.queue span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.queue small { grid-column: 2; font-size: .9375rem; color: var(--on-shell-soft) } .queue [aria-current] small { color: inherit; font-weight: 400 }
-nav > p { padding: .75rem; color: var(--on-shell-soft) }
+.review { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: var(--pad); max-width: 108rem; margin: 0 auto; padding: 0 var(--pad) var(--pad) }
+.player { overflow: hidden; border-radius: 10px; background: var(--well) }
+video { display: block; width: 100%; height: calc(100dvh - 21.5rem); min-height: 15rem; object-fit: contain; cursor: pointer }
+.gone { padding: 5rem 2rem; text-align: center; text-wrap: balance; color: var(--soft) }
 
-main { grid-area: 3 / 2; width: 100%; max-width: 68rem; padding: 1.5rem clamp(1rem, 3vw, 2.5rem) 2.5rem }
-main > h2 { font-size: clamp(1.5rem, 1.1rem + 1.4vw, 2.125rem); font-weight: 700; letter-spacing: -.01em }
-.about { max-width: 65ch; margin: .375rem 0 1.125rem; color: var(--soft) }
-/* Video, frame strip and buttons share one width, chosen so all three fit on the screen together. */
-.work { width: min(100%, calc((100dvh - 20.5rem) / (1 / var(--shape, 1.333) + .125 / var(--shape, 1.333)))); min-width: min(100%, 26rem) }
-video { display: block; width: 100%; background: #000 }
-.strip { position: relative } .strip img { display: block; width: 100%; height: auto; min-height: 2rem; background: #000 }
-.strip div { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, 1fr) }
-.strip button { min-width: 0; padding: 0; border: 0; background: none; cursor: pointer }
-.strip button:hover { box-shadow: inset 0 0 0 2px #fff } .strip button[aria-current], .strip button:focus-visible { outline: 0; box-shadow: inset 0 0 0 3px var(--look) }
-.decide { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.125rem }
-.decide button, .notice button { display: inline-flex; align-items: center; justify-content: center; gap: .625rem; min-height: 3rem; padding: .5rem 1.25rem; font: inherit; font-weight: 700; color: var(--ink); background: var(--control); border: 2px solid var(--edge); border-radius: 4px; cursor: pointer; touch-action: manipulation; transition: background-color .12s, color .12s }
-.decide button { flex: 1 1 12rem }
-.decide button:hover, .notice button:hover, .decide [aria-pressed=true] { color: var(--ground); background: var(--edge) }
-.decide button:active { transform: translateY(1px) }
-kbd { font: inherit; font-weight: 400; color: inherit; opacity: .8 }
-.notice { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .75rem } .notice button { min-height: 2.75rem; padding: .25rem 1rem }
-.gone { max-width: 65ch; padding: 1.25rem; border: 2px solid var(--line); border-radius: 4px }
-.empty { max-width: 34rem; padding-top: clamp(1rem, 12vh, 7rem) } .empty p { margin-top: .75rem; color: var(--soft) }
-#lost { grid-column: 1 / -1; padding: .625rem 1.5rem; font-weight: 600; background: var(--fault); color: var(--on-fault) }
+/* The clip's own frames are its timeline: drag across them. */
+.film { position: relative; overflow: hidden; min-height: 2.75rem; display: grid; align-items: center; border-top: 2px solid var(--ground) } .film img { display: block; width: 100%; height: auto }
+.film .ahead { position: absolute; inset: 0 0 0 var(--at, 0%); background: #101112b0; pointer-events: none }
+.film input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; appearance: none; cursor: ew-resize; touch-action: pan-y }
+.film input::-webkit-slider-thumb { appearance: none; width: 5px; height: 12rem; background: var(--look); box-shadow: 0 0 0 2px var(--well) }
+.film input::-moz-range-thumb { width: 5px; height: 12rem; border: 0; border-radius: 0; background: var(--look); box-shadow: 0 0 0 2px var(--well) }
+.film input:focus-visible { outline-offset: -3px }
 
-@media (max-width: 52rem) {
-  body { grid: auto auto auto 1fr / minmax(0, 1fr) }
-  header { padding: .75rem 1rem } #cameras { margin-left: 0 }
-  main { grid-area: 3 / 1; padding: 1rem 1rem 1.5rem; display: flex; flex-direction: column } .notice { order: -1; margin: 0 0 1rem }
-  .work { width: auto } .clip { margin-inline: -1rem }
-  nav { grid-row: 4; padding-top: .5rem }
-  .decide { position: sticky; bottom: 0; margin: 0 -1rem; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); flex-wrap: nowrap; background: var(--ground) }
-  .decide button { flex-basis: auto; padding-inline: .5rem; gap: .4rem; font-size: 1rem; white-space: nowrap } kbd { display: none }
+.verdict { display: flex; align-items: center; gap: 1rem 1.5rem; padding-top: 1.125rem }
+.verdict > div { flex: 1; min-width: 0 }
+h2 { font-size: 1.75rem; font-weight: 700; font-stretch: 112%; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere }
+.verdict p { max-width: 60ch; margin-top: .25rem; color: var(--soft) }
+.verdict form { display: flex; gap: .625rem }
+.big { display: inline-flex; align-items: center; justify-content: center; gap: .625rem; min-height: 3.5rem; padding: 0 1.375rem; border: 0; border-radius: 8px; font-size: 1.0625rem; font-weight: 700; white-space: nowrap; color: var(--well); background: var(--ink); transition: background-color .12s, transform .12s }
+.big:hover { background: #fff; transform: translateY(-1px) } .big:active { transform: translateY(1px) }
+.big[aria-pressed=true] { background: var(--look) }
+kbd { min-width: 1.5rem; padding: .05rem .3rem; border-radius: 4px; font: 600 .875rem/1.4 Archivo, sans-serif; text-align: center; background: #0002 }
+
+nav { min-width: 0 } nav h3 { padding: 0 .5rem .375rem; font-weight: 600; color: var(--soft) } nav ul + h3 { padding-top: 1rem }
+.clips { display: grid; gap: .25rem }
+.clips a { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 0 .875rem; align-items: center; padding: .5rem; border-radius: 8px; text-decoration: none }
+.clips a:hover { background: var(--raised) }
+.clips img { width: 7rem; height: 4.5rem; border-radius: 5px; object-fit: cover; object-position: right; background: var(--well) }
+.clips [aria-current] { background: var(--raised) } .clips [aria-current] img { outline: 3px solid var(--look) }
+.clips b { display: block; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap } .clips span { display: block; color: var(--soft) }
+nav > p { padding: .5rem; color: var(--soft) }
+#new a { display: block; margin-bottom: .75rem; padding: .75rem 1rem; border-radius: 8px; font-weight: 700; text-align: center; text-decoration: none; color: var(--well); background: var(--look) }
+.saved { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .75rem; padding: .375rem .375rem .375rem 1rem; border-radius: 8px; background: var(--raised) }
+.saved button { min-height: 2.75rem; padding: 0 1rem; border: 0; border-radius: 6px; font-weight: 600; background: var(--lift) } .saved button:hover { background: #4a4f54 }
+
+.watch { padding: clamp(.5rem, 2vh, 1.5rem) var(--pad) var(--pad) } .watch > p { max-width: 62ch; margin: .375rem 0 1.5rem; color: var(--soft) }
+.wall { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--pad) }
+/* One or four cameras: sized so the whole wall fits on the screen. */
+.wall:has(> :only-child) { max-width: max(20rem, calc((100dvh - 14rem) * 16 / 9)) } .wall:has(> :nth-child(4):last-child) { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(20rem, 40%)), 1fr)); max-width: max(44rem, calc((100dvh - 19rem) * 16 / 9)) }
+.wall li { min-width: 0 } .wall div { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; color: var(--soft); background: var(--well) }
+.wall img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain }
+.wall p { display: flex; justify-content: space-between; gap: 1rem; padding: .625rem .125rem; color: var(--soft) } .wall b { font-weight: 600; color: var(--ink); flex: 0 0 auto; max-width: 50%; overflow-wrap: anywhere } .wall :is(.slow, .fault) p span { color: var(--fault); font-weight: 600 }
+.wall .fault img { opacity: .3 }
+
+@media (max-width: 64rem) { .review { grid-template-columns: minmax(0, 1fr) } .clips { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)) } .verdict { flex-wrap: wrap } }
+@media (max-width: 44rem) {
+  header { padding-block: .75rem } header h1 { flex: 1 } #cameras { order: 1; margin: 0 } .views { order: 2; width: 100%; margin: 0 } .views a { flex: 1; padding-inline: .5rem; text-align: center }
+  .player { margin-inline: calc(-1 * var(--pad)); border-radius: 0 } video { height: auto; min-height: 0; max-height: 58dvh }
+  h2 { font-size: 1.375rem } .verdict { display: block }
+  .verdict form { position: fixed; inset: auto 0 0; z-index: 2; padding: .75rem var(--pad) calc(.75rem + env(safe-area-inset-bottom)); background: var(--ground) } .big { flex: 1; padding: 0 .5rem; font-size: 1rem } body:has(.verdict) { padding-bottom: 5rem }
+  kbd { display: none }
 }
-@media (max-width: 21rem) { .decide svg { display: none } }
+@media (max-width: 23rem) { .views { font-size: .875rem } .views a { padding-inline: .25rem; white-space: nowrap } .big svg { display: none } .big { font-size: .9375rem } }
 @media (hover: none) { kbd { display: none } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }

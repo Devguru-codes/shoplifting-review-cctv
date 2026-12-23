@@ -1,22 +1,25 @@
-// The page works without this file. It adds jumping along the frame strip, shortcut keys, and live camera state.
-const $ = s => document.querySelector(s), video = $("video"), frames = [...document.querySelectorAll(".strip button")];
+// Without this file the page still works, with the browser's own video controls. It adds the film strip, keys and live pictures.
+const $ = s => document.querySelector(s), video = $("video"), bar = $(".film input");
 
-if (video) {
-  const last = () => (video.duration || 0) - 0.05;
-  frames.forEach((b, i) => b.onclick = () => { video.pause(); video.currentTime = last() * i / (frames.length - 1); });
-  video.ontimeupdate = () => {
-    const now = Math.round(video.currentTime / last() * (frames.length - 1));
-    frames.forEach((b, i) => i === now ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current"));
+if (video && bar) {
+  const film = $(".film"), end = () => Math.max(0.1, (video.duration || 0) - 0.05);
+  const toggle = () => video.paused ? video.play().catch(() => {}) : video.pause();
+  const show = () => {
+    const at = Math.min(1, video.currentTime / end());
+    bar.value = at * 1000; film.style.setProperty("--at", at * 100 + "%");
+    bar.setAttribute("aria-valuetext", `${video.currentTime.toFixed(1)} of ${end().toFixed(1)} seconds`);
+    if (!video.paused) requestAnimationFrame(show);
   };
-  video.onloadedmetadata = () => $(".work").style.setProperty("--shape", video.videoWidth / video.videoHeight);
-  if (video.readyState) video.onloadedmetadata();
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) video.play().catch(() => {});
+  video.controls = false; film.classList.add("on"); bar.hidden = false;
+  video.onclick = toggle; video.onplay = video.onseeked = video.onpause = show;
+  bar.oninput = () => { const to = bar.value / 1000; video.pause(); video.currentTime = to * end(); film.style.setProperty("--at", to * 100 + "%"); };
+  document.addEventListener("keydown", e => { if (e.key === " " && !e.target.closest("button, a")) { e.preventDefault(); toggle(); } });
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) toggle();
 }
 
-document.onkeydown = e => {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-  $(`.decide [data-key="${CSS.escape(e.key.toLowerCase())}"]`)?.click();
-};
+document.addEventListener("keydown", e => {
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) $(`[data-key="${CSS.escape(e.key.toLowerCase())}"]`)?.click();
+});
 
 // One decision per clip, even on a double click.
 document.onsubmit = e => { if (e.target.dataset.sent) e.preventDefault(); e.target.dataset.sent = "1"; };
@@ -27,11 +30,20 @@ async function refresh() {
     const r = await fetch("/status", { signal: AbortSignal.timeout(4000) });
     if (!r.ok) throw 0;
     const s = await r.json();
-    if ($("#cameras").innerHTML !== s.cameras) $("#cameras").innerHTML = s.cameras;    // built and escaped by the server
+    for (const [where, html] of [["#cameras", s.summary], ...s.labels.map((h, i) => [`#cam${i} p`, h])])    // built and escaped by the server
+      if ($(where) && $(where).innerHTML !== html) $(where).innerHTML = html;
+    s.kinds.forEach((kind, i) => { const tile = $(`#cam${i}`); if (tile) tile.className = kind; });
     $("#waiting").textContent = s.waiting;
-    const fresh = s.newest > Number(document.body.dataset.newest);
-    if (fresh && !$("#new a")) $("#new").innerHTML = '<a href="/">New clips have arrived. Show them</a>';
+    if (s.newest > Number(document.body.dataset.newest) && !$("#new a")) $("#new").innerHTML = '<a href="/">New clips have arrived. Show them</a>';
     $("#lost").hidden = true;
   } catch { $("#lost").hidden = false; }
 }
 setInterval(refresh, 5000);
+
+// Each live picture asks for the next one once it has loaded, so a slow link never piles up requests.
+document.querySelectorAll(".wall img").forEach(img => {
+  const next = wait => setTimeout(() => document.hidden ? next(1000) : img.src = img.dataset.src + "?" + Date.now(), wait);
+  img.onload = () => { img.hidden = false; next(400); };
+  img.onerror = () => { img.hidden = true; next(2000); };
+  next(0);
+});
