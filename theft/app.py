@@ -1,6 +1,6 @@
 """Watch cameras or a video file and review the events.
 One camera: python -m theft.app --source rtsp://... --camera "Aisle 2"     Several: python -m theft.app --cameras cameras.json"""
-import argparse, html, json, os, secrets, sys, threading, time
+import argparse, faulthandler, json, os, secrets, sys, threading, time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -127,6 +127,7 @@ def make_app(events, password, status):
 
 
 def main():
+    faulthandler.enable()          # a crash inside a video or model library then says where it happened
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     g = a.add_mutually_exclusive_group(required=True)
     g.add_argument("--source", help="one video file or rtsp:// address"); g.add_argument("--cameras", help="JSON file listing several cameras")

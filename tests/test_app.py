@@ -1,5 +1,6 @@
 """Alert rule, event log and review page. Needs no model files."""
 import json
+import threading
 import time
 
 import cv2
@@ -62,7 +63,7 @@ def test_file_is_sampled_at_five_frames_per_second(tmp_path):
 def test_a_noisy_camera_cannot_fill_the_disk(tmp_path):
     ev = Events(tmp_path)
     j = cv2.imencode(".jpg", np.zeros((48, 64, 3), np.uint8))[1]
-    for _ in range(5): ev.add("Door", .9, [j], (1, 1, 9, 9))
+    for _ in range(5): ev.add("Door", .9, [j], (1, 1, 9, 9), time.time())
     assert len(list(tmp_path.glob("*.webm"))) == 5 and ev.purge(most=2) == 3 and len(list(tmp_path.glob("*.webm"))) == 2
     with ev.db() as d: assert [r[0] for r in d.execute("select id from events order by id")] == [4, 5]
 
@@ -76,6 +77,21 @@ def test_camera_file(tmp_path, monkeypatch):
     for bad in ([], [{"name": "A"}], [{"name": "A", "source": "x"}] * 2, [{"name": "A", "source": "x", "threshold": 8}]):
         put(bad)
         with pytest.raises(SystemExit): load_cameras(p)
+
+
+def test_a_slow_save_does_not_stop_the_watching():
+    saved, end = [], threading.Event()
+    class Slow:
+        def purge(self): pass
+        def add(self, *a): assert end.wait(5); saved.append(a)
+    def frames():
+        for i in range(25): yield i / 5, np.zeros((96, 128, 3), np.uint8)
+        assert not saved; end.set()               # all frames were watched while the clip was still being saved
+    assert watch(Fake(), frames(), Slow(), "x") == 1 == len(saved)
+
+    class Broken(Slow):
+        def add(self, *a): raise OSError("disk full")
+    with pytest.raises(OSError): watch(Fake(), frames(), Broken(), "x")
 
 
 def test_status_says_when_a_camera_is_not_really_watched():

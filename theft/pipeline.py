@@ -1,6 +1,7 @@
 """Video in, review events out: detect -> track -> classify each person's window -> alert rule -> saved clip."""
 import json, os, sqlite3, threading, time, uuid
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -114,8 +115,8 @@ class Events:
 
     def db(self): return sqlite3.connect(self.dir / "events.db", timeout=10)
 
-    def add(self, camera, score, jpegs, box):
-        now = time.time(); name = f"{int(now * 1000)}-{uuid.uuid4().hex[:8]}.webm"
+    def add(self, camera, score, jpegs, box, now):
+        name = f"{int(now * 1000)}-{uuid.uuid4().hex[:8]}.webm"
         frames = [cv2.imdecode(j, 1) for j in jpegs]
         h, w = frames[0].shape[:2]
         out = cv2.VideoWriter(str(self.dir / name), cv2.VideoWriter_fourcc(*"VP80"), FPS, (w, h))
@@ -142,8 +143,10 @@ def watch(watcher, frames, events, camera, status=None):
     """Run until the frames end. status, if given, is updated with the measured speed."""
     status = {} if status is None else status
     recent, busy, times, n, purged = deque(maxlen=CLIP_SECONDS * FPS), deque(maxlen=50), deque(maxlen=50), 0, 0
+    saver, saving = ThreadPoolExecutor(1), deque()     # saving a clip takes seconds, and the camera must be watched meanwhile
     watcher.reset()
     for t, f in frames:
+        while saving and saving[0].done(): saving.popleft().result()     # raises if a clip could not be saved
         if time.time() - purged > 3600: events.purge(); purged = time.time()
         if f is None:
             watcher.reset(); recent.clear(); times.clear(); status["connected"] = False
@@ -151,8 +154,9 @@ def watch(watcher, frames, events, camera, status=None):
         t0 = time.perf_counter()
         recent.append(cv2.imencode(".jpg", f, [1, 85])[1])
         for _, score, alert, box in watcher.step(f, t):
-            if alert: events.add(camera, score, list(recent), box); n += 1
+            if alert: saving.append(saver.submit(events.add, camera, score, list(recent), box, time.time())); n += 1
         busy.append(time.perf_counter() - t0); times.append(t)
         rate = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 9 and times[-1] > times[0] else FPS
         status.update(connected=True, ms=1000 * float(np.mean(busy)), rate=rate, events=n, frame=(recent[-1], list(watcher.seen[-1].values())))
+    for job in saving: job.result()
     return n
